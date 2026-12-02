@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Button,
   Typography,
@@ -23,12 +23,34 @@ import {
   type CommandItem,
 } from '@marcllopis/unityui';
 
-const COMMANDS: CommandItem[] = [
-  { id: '1', label: 'Go to Home',        icon: '🏠', group: 'Navigation', shortcut: ['⌘', 'H'], onSelect: () => alert('→ Home') },
-  { id: '2', label: 'New Component',     icon: '✦',  group: 'Actions',    shortcut: ['⌘', 'N'], onSelect: () => alert('New component') },
-  { id: '3', label: 'Switch Dark Mode',  icon: '🌑', group: 'Theme',      keywords: ['dark', 'theme'], onSelect: () => alert('Dark mode') },
-  { id: '4', label: 'View on GitHub',    icon: '⬡',  group: 'Help',       keywords: ['source', 'repo'], onSelect: () => window.open('https://github.com/MarcCodesAgain/UnityUI', '_blank', 'noopener') },
-];
+const SECTIONS = [
+  'Buttons',
+  'Typography',
+  'Badges',
+  'Alerts',
+  'Avatars',
+  'Input & Select',
+  'Checkbox & Radio',
+  'Spinner',
+  'CountUp',
+  'Card',
+  'SpotlightCard',
+  'Modal',
+  'Command Palette',
+] as const;
+
+const INSTALL_COMMAND = 'npm install @marcllopis/unityui styled-components';
+
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
+const MOD_KEY = IS_MAC ? '⌘' : 'Ctrl';
+
+function sectionId(title: string): string {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+function openInNewTab(href: string) {
+  window.open(href, '_blank', 'noopener');
+}
 
 const LINKS = [
   { label: 'npm package', href: 'https://www.npmjs.com/package/@marcllopis/unityui' },
@@ -48,9 +70,9 @@ const linkStyle: React.CSSProperties = {
   textTransform: 'uppercase',
 };
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children }: { title: (typeof SECTIONS)[number]; children: React.ReactNode }) {
   return (
-    <section style={{ marginBottom: 64 }}>
+    <section id={sectionId(title)} style={{ marginBottom: 64, scrollMarginTop: 24 }}>
       <Typography variant="overline" style={{ color: '#636363', marginBottom: 16, display: 'block' }}>
         {title}
       </Typography>
@@ -69,6 +91,51 @@ export default function App() {
   const [checked, setChecked] = useState(false);
   const [radio, setRadio] = useState('a');
   const [dismissed, setDismissed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Every command does something real: jump to a section, open the modal,
+  // copy the install command or open one of the project links.
+  const commands = useMemo<CommandItem[]>(() => {
+    const flash = (message: string) => {
+      setNotice(message);
+      window.setTimeout(() => setNotice(null), 2500);
+    };
+    return [
+      ...SECTIONS.map((title) => ({
+        id: `go-${sectionId(title)}`,
+        label: `Go to ${title}`,
+        group: 'Sections',
+        icon: '↓',
+        keywords: [title.toLowerCase()],
+        // Wait for the palette to close and release the page scroll before jumping.
+        onSelect: () =>
+          window.setTimeout(() => document.getElementById(sectionId(title))?.scrollIntoView({ behavior: 'smooth' }), 50),
+      })),
+      {
+        id: 'copy-install',
+        label: 'Copy install command',
+        description: INSTALL_COMMAND,
+        group: 'Actions',
+        icon: '⧉',
+        keywords: ['npm', 'install', 'clipboard'],
+        onSelect: () => {
+          navigator.clipboard.writeText(INSTALL_COMMAND).then(
+            () => flash('Install command copied to the clipboard.'),
+            () => flash(`Copy this: ${INSTALL_COMMAND}`),
+          );
+        },
+      },
+      { id: 'open-modal', label: 'Open the example modal', group: 'Actions', icon: '▢', keywords: ['dialog'], onSelect: modal.open },
+      ...LINKS.map((link) => ({
+        id: `link-${link.label}`,
+        label: `Open ${link.label}`,
+        group: 'Links',
+        icon: '↗',
+        keywords: ['docs', 'source', 'repo', 'package'],
+        onSelect: () => openInNewTab(link.href),
+      })),
+    ];
+  }, [modal.open]);
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', padding: '64px 24px', fontFamily: "'Inter', sans-serif" }}>
@@ -258,8 +325,13 @@ export default function App() {
 
       <Section title="Command Palette">
         <Button variant="secondary" onClick={cmd.open}>Open Palette</Button>
-        <Typography variant="caption" style={{ color: '#888' }}>or press ⌘K</Typography>
-        <CommandPalette {...cmd} items={COMMANDS} />
+        <Typography variant="caption" style={{ color: '#888' }}>or press {MOD_KEY}+K</Typography>
+        <CommandPalette {...cmd} items={commands} placeholder="Jump to a section or run an action…" />
+        {notice && (
+          <div role="status" style={{ width: '100%' }}>
+            <Alert variant="success">{notice}</Alert>
+          </div>
+        )}
       </Section>
 
       <Divider variant="strong" spacing="lg" />
